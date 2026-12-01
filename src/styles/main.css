@@ -10,6 +10,7 @@
   --accent: #8b5cf6;
   --accent-text: #ffffff;
   --destructive: #f87171;
+  --border: rgb(255 255 255 / .1); /* fallback для iOS < 16.2 */
   --border: color-mix(in srgb, var(--text) 10%, transparent);
   --radius: 14px;
   --radius-sm: 10px;
@@ -21,7 +22,9 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
+/* Світла тема — лише у звичайній вкладці браузера. У встановленій PWA на iOS рядок стану
+   прозорий з білим текстом (black-translucent), тому там завжди темна тема. */
+@media (prefers-color-scheme: light) and (display-mode: browser) {
   :root:not(.is-telegram) {
     --bg: #f6f6f9;
     --bg-secondary: #ececf2;
@@ -31,6 +34,8 @@
     --hint: #6b6b7b;
     --link: #6d28d9;
     --accent: #7c3aed;
+    --border: rgb(0 0 0 / .1);
+    --border: color-mix(in srgb, var(--text) 10%, transparent);
     color-scheme: light;
   }
 }
@@ -46,6 +51,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
+  min-height: 100vh;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
@@ -62,7 +68,7 @@ img { display: block; max-width: 100%; }
 [hidden] { display: none !important; }
 .icon, .icon-btn svg, .btn svg { flex: none; }
 
-.boot { min-height: 100dvh; display: grid; place-items: center; }
+.boot { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; }
 .boot-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.8); opacity: .4; } }
 
@@ -142,6 +148,7 @@ body.has-player .view-host { padding-bottom: calc(var(--tab-h) + var(--mini-h) +
 .mood-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .mood-card {
   position: relative; border-radius: var(--radius); overflow: hidden; min-height: 86px;
+  background: var(--mood);
   background: linear-gradient(135deg, var(--mood), color-mix(in srgb, var(--mood) 45%, #000));
   color: #fff;
 }
@@ -195,6 +202,7 @@ body.has-player .view-host { padding-bottom: calc(var(--tab-h) + var(--mini-h) +
 .bottom-dock > * { pointer-events: auto; }
 .tab-bar {
   display: flex; height: calc(var(--tab-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
+  background: var(--bg);
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--border);
 }
@@ -314,11 +322,12 @@ body.has-player .view-host { padding-bottom: calc(var(--tab-h) + var(--mini-h) +
 .toast-error { background: var(--destructive); color: #fff; }
 
 /* ===== Екран доступу ===== */
-.gate { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 20px; max-width: 420px; margin: 0 auto; }
+.gate { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 20px; max-width: 420px; margin: 0 auto; }
 .gate h1 { margin: 14px 0 6px; font-size: 26px; }
 .gate-icon { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
 .gate-icon svg { width: 30px; height: 30px; }
 .gate-text { margin: 0 0 20px; color: var(--hint); }
+.gate-hint { margin-top: -10px; font-size: 13px; }
 .gate-form { width: 100%; }
 .gate-input { width: 100%; height: 50px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); padding: 0 16px; font-size: 16px; outline: none; }
 .gate-input:focus { border-color: var(--accent); }

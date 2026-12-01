@@ -6,13 +6,13 @@ export function setupMediaSession(player) {
   if (!('mediaSession' in navigator)) return;
   const ms = navigator.mediaSession;
 
+  // seekbackward/seekforward свідомо НЕ реєструємо: на iOS вони замінюють кнопки
+  // «попередній/наступний трек» на екрані блокування кнопками ±10 с.
   const handlers = {
     play: () => player.play(),
     pause: () => player.pause(),
     previoustrack: () => player.prev(),
     nexttrack: () => player.next(),
-    seekbackward: (d) => player.seekBy(-(d.seekOffset || 10)),
-    seekforward: (d) => player.seekBy(d.seekOffset || 10),
     seekto: (d) => player.seek(d.seekTime),
     stop: () => player.pause(),
   };

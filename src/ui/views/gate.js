@@ -1,6 +1,10 @@
 import { h } from '../dom.js';
 import { icons } from '../icons.js';
 
+function isIosStandalone() {
+  return window.navigator.standalone === true;
+}
+
 /** Екран входу для PWA: ключ вводиться один раз і зберігається в localStorage. */
 export function loginScreen({ error, onSubmit }) {
   const input = h('input', {
@@ -30,6 +34,7 @@ export function loginScreen({ error, onSubmit }) {
     h('div', { class: 'gate-icon', html: icons.lock }),
     h('h1', {}, 'Моя музика'),
     h('p', { class: 'gate-text' }, 'Особистий застосунок. Введіть ключ доступу — він збережеться на цьому пристрої.'),
+    isIosStandalone() ? h('p', { class: 'gate-text gate-hint' }, 'На iPhone застосунок з екрана «Додому» має окреме від Safari сховище, тому ключ потрібно ввести тут ще раз — лише один раз.') : null,
     form);
 }
 

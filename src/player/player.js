@@ -5,17 +5,18 @@ import * as Q from './queue.js';
 const STORAGE_KEY = 'player';
 const SAVE_EVERY_MS = 5000;
 
-/** Коротка тиша у WAV — «розблоковує» <audio> на iOS з першого дотику. */
+/** Коротка тиша (WAV, 16 біт) — «розблоковує» <audio> на iOS з першого дотику. */
 function silentWavUrl() {
-  const samples = 800; // 0.1 с @ 8 кГц
-  const buf = new ArrayBuffer(44 + samples);
+  const rate = 22050;
+  const samples = Math.round(rate * 0.1);
+  const bytes = samples * 2;
+  const buf = new ArrayBuffer(44 + bytes); // нулі = тиша
   const v = new DataView(buf);
   const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + samples, true); str(8, 'WAVE'); str(12, 'fmt ');
+  str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVE'); str(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
-  str(36, 'data'); v.setUint32(40, samples, true);
-  for (let i = 0; i < samples; i++) v.setUint8(44 + i, 128);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, bytes, true);
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
@@ -307,67 +308,91 @@ export class Player extends EventTarget {
     if (canSkip) setTimeout(() => this.next(), 1200);
   }
 
+  /** Чи зараз у <audio> тихий кліп розблокування (його події ігноруємо). */
+  isSilent() {
+    return !this.loadedId || this.audio.src.startsWith('blob:');
+  }
+
   bindAudio() {
     const a = this.audio;
-    a.addEventListener('playing', () => {
+    const on = (type, fn) => a.addEventListener(type, (e) => {
+      if (!this.isSilent()) fn(e);
+    });
+    on('playing', () => {
       this.buffering = false;
       this.errorStreak = 0;
       this.setStatus('playing');
     });
-    a.addEventListener('play', () => {
+    on('play', () => {
       this.wantPlaying = true;
     });
-    a.addEventListener('pause', () => {
+    on('pause', () => {
       if (this.status !== 'loading') this.setStatus('paused');
       this.save(true);
     });
-    a.addEventListener('waiting', () => {
+    on('waiting', () => {
       this.buffering = true;
       this.emitState();
     });
-    a.addEventListener('canplay', () => {
+    on('canplay', () => {
       if (this.buffering) {
         this.buffering = false;
         this.emitState();
       }
     });
-    a.addEventListener('loadedmetadata', () => {
+    on('loadedmetadata', () => {
       if (this.pendingSeek > 0 && this.pendingSeek < a.duration - 1) a.currentTime = this.pendingSeek;
       this.pendingSeek = 0;
       this.emitTime();
     });
-    a.addEventListener('timeupdate', () => {
+    on('timeupdate', () => {
       this.emitTime();
       this.save();
     });
-    a.addEventListener('durationchange', () => this.emitTime());
-    a.addEventListener('ended', () => this.next({ auto: true }));
-    a.addEventListener('error', () => {
-      if (!this.loadedId || !a.getAttribute('src') || a.src.startsWith('blob:')) return;
+    on('durationchange', () => this.emitTime());
+    on('ended', () => this.next({ auto: true }));
+    on('error', () => {
+      if (!a.getAttribute('src')) return;
       this.onTrackError(a.error);
     });
   }
 
   bindLifecycle() {
-    // iOS/WebView: перший дотик «розблоковує» аудіоелемент, щоб подальші play() після await працювали.
+    // iOS Safari / WKWebView (Telegram): play() дозволено лише в обробнику жесту користувача.
+    // На першому дотику програємо тишу на ТОМУ САМОМУ <audio> — після цього WebKit дозволяє
+    // play() і після await (добірки настроїв, Deezer, автоперехід на наступний трек).
+    // touchend/click — події, які WebKit точно вважає жестом; пробуємо, доки не спрацює.
+    const gestureEvents = ['touchend', 'click', 'keydown'];
+    let unlocking = false;
     const unlock = () => {
-      if (this.unlocked) return;
-      this.unlocked = true;
-      if (this.loadedId) return;
+      if (this.unlocked || unlocking) return;
+      if (this.loadedId) {
+        // Справжній трек уже завантажено в цьому ж жесті — його play() і розблокує елемент.
+        this.unlocked = true;
+        gestureEvents.forEach((e) => window.removeEventListener(e, unlock, true));
+        return;
+      }
+      unlocking = true;
       const url = silentWavUrl();
       this.audio.src = url;
-      const p = this.audio.play();
-      const done = () => {
+      const finish = (ok) => {
+        unlocking = false;
         if (!this.loadedId && this.audio.src === url) {
           this.audio.pause();
           this.audio.removeAttribute('src');
         }
         URL.revokeObjectURL(url);
+        // AbortError означає, що src замінив справжній трек — теж успіх.
+        if (ok) {
+          this.unlocked = true;
+          gestureEvents.forEach((e) => window.removeEventListener(e, unlock, true));
+        }
       };
-      if (p?.then) p.then(done, done);
-      else done();
+      const p = this.audio.play();
+      if (p?.then) p.then(() => finish(true), (err) => finish(err?.name === 'AbortError'));
+      else finish(true);
     };
-    window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+    gestureEvents.forEach((e) => window.addEventListener(e, unlock, { capture: true, passive: true }));
 
     const persist = () => this.save(true);
     window.addEventListener('pagehide', persist);
