@@ -1,0 +1,6 @@
+# Cloudflare Pages: конфіг для `wrangler pages dev` / `wrangler pages deploy`.
+# Секрети (BOT_TOKEN тощо) сюди НЕ пишемо — тільки в .dev.vars локально
+# або в Settings → Variables and Secrets у дашборді Cloudflare.
+name = "music-app"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-11-01"
